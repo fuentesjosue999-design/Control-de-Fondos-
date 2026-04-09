@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control de Fondos - Cuotas y Donaciones</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface2: #21262d;
+    --border: #30363d;
+    --accent: #3fb950;
+    --accent2: #58a6ff;
+    --danger: #f85149;
+    --warn: #e3b341;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --card-shadow: 0 0 0 1px var(--border), 0 4px 24px rgba(0,0,0,0.4);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'Sora', sans-serif; min-height: 100vh; }
+
+  header {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 18px 32px; display: flex; align-items: center; justify-content: space-between;
+    position: sticky; top: 0; z-index: 100; gap: 12px; flex-wrap: wrap;
+  }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px;
+  }
+  .logo h1 { font-size: 1.1rem; font-weight: 600; letter-spacing: -0.3px; }
+  .logo span { font-size: 0.75rem; color: var(--muted); font-weight: 300; display: block; }
+  .header-right { display: flex; align-items: center; gap: 12px; }
+  .month-selector {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 14px;
+    font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; color: var(--text);
+  }
+  .month-selector select {
+    background: transparent; border: none; color: var(--text);
+    font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; cursor: pointer; outline: none;
+  }
+  .auth-btn {
+    display: flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface2); color: var(--muted);
+    font-family: 'Sora', sans-serif; font-size: 0.82rem; font-weight: 500;
+    cursor: pointer; transition: all 0.2s; white-space: nowrap;
+  }
+  .auth-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+  .auth-btn.is-admin { border-color: var(--accent); color: var(--accent); background: rgba(63,185,80,0.08); }
+
+  /* MODAL */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+    backdrop-filter: blur(5px); display: flex; align-items: center;
+    justify-content: center; z-index: 9999;
+  }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 32px; width: 340px;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.7); animation: slideUp 0.25s ease;
+  }
+  @keyframes slideUp { from { opacity:0; transform: translateY(14px); } to { opacity:1; transform:translateY(0); } }
+  .modal h2 { font-size: 1rem; font-weight: 700; margin-bottom: 6px; }
+  .modal p { font-size: 0.8rem; color: var(--muted); margin-bottom: 20px; line-height: 1.5; }
+  .modal-actions { display: flex; gap: 10px; margin-top: 16px; }
+
+  /* LOCK COVERS */
+  .card { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .section-full { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 20px; }
+  .lock-cover {
+    position: absolute; inset: 0; border-radius: 12px;
+    background: rgba(13,17,23,0.7); backdrop-filter: blur(3px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; z-index: 20; cursor: pointer;
+  }
+  .lock-cover .lc-icon { font-size: 1.8rem; }
+  .lock-cover .lc-text { font-size: 0.78rem; color: var(--muted); }
+
+  main { max-width: 1200px; margin: 0 auto; padding: 28px 24px; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 28px; }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px; position: relative; overflow: hidden;
+  }
+  .stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; }
+  .stat-card.green::before { background: var(--accent); }
+  .stat-card.blue::before { background: var(--accent2); }
+  .stat-card.red::before { background: var(--danger); }
+  .stat-card.yellow::before { background: var(--warn); }
+  .stat-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; font-weight: 500; margin-bottom: 8px; }
+  .stat-value { font-family: 'JetBrains Mono', monospace; font-size: 1.6rem; font-weight: 500; }
+  .stat-value.green { color: var(--accent); }
+  .stat-value.blue { color: var(--accent2); }
+  .stat-value.red { color: var(--danger); }
+  .stat-value.yellow { color: var(--warn); }
+  .stat-sub { font-size: 0.75rem; color: var(--muted); margin-top: 4px; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+  .card-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .card-title { font-size: 0.9rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .badge { font-size: 0.7rem; padding: 2px 8px; border-radius: 20px; font-weight: 500; font-family: 'JetBrains Mono', monospace; }
+  .badge-blue { background: rgba(88,166,255,0.15); color: var(--accent2); }
+
+  .form-body { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+  label { font-size: 0.75rem; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; }
+  input, select, textarea {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; color: var(--text);
+    font-family: 'Sora', sans-serif; font-size: 0.85rem;
+    outline: none; transition: border-color 0.2s; width: 100%;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent2); }
+  textarea { resize: vertical; min-height: 60px; }
+
+  .btn {
+    padding: 10px 18px; border-radius: 8px; border: none;
+    font-family: 'Sora', sans-serif; font-weight: 600; font-size: 0.85rem;
+    cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 6px;
+  }
+  .btn-green { background: var(--accent); color: #000; }
+  .btn-green:hover { background: #4bd563; transform: translateY(-1px); }
+  .btn-blue { background: var(--accent2); color: #000; }
+  .btn-blue:hover { background: #79b8ff; }
+  .btn-red { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
+  .btn-red:hover { background: rgba(248,81,73,0.1); }
+  .btn-sm { padding: 5px 10px; font-size: 0.75rem; }
+  .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+  .btn-ghost:hover { border-color: var(--accent2); color: var(--accent2); }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { padding: 10px 16px; text-align: left; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--border); }
+  td { padding: 11px 16px; font-size: 0.83rem; border-bottom: 1px solid rgba(48,54,61,0.5); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  .amount-pos { color: var(--accent); font-family: 'JetBrains Mono', monospace; font-weight: 500; }
+  .amount-neg { color: var(--danger); font-family: 'JetBrains Mono', monospace; font-weight: 500; }
+  .amount-don { color: var(--accent2); font-family: 'JetBrains Mono', monospace; font-weight: 500; }
+  .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 20px; font-size: 0.7rem; font-weight: 600; }
+  .pill-quota { background: rgba(63,185,80,0.12); color: var(--accent); }
+  .pill-donation { background: rgba(88,166,255,0.12); color: var(--accent2); }
+  .pill-expense { background: rgba(248,81,73,0.12); color: var(--danger); }
+
+  .member-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 20px; border-bottom: 1px solid rgba(48,54,61,0.5); font-size: 0.83rem; }
+  .member-row:last-child { border-bottom: none; }
+  .member-info { display: flex; align-items: center; gap: 10px; }
+  .avatar { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, var(--accent2), var(--accent)); display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700; color: #000; flex-shrink: 0; }
+  .member-name { font-weight: 500; }
+  .member-quota { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: var(--muted); }
+
+  .tabs { display: flex; gap: 4px; padding: 6px; background: var(--surface2); border-radius: 10px; width: fit-content; margin-bottom: 20px; }
+  .tab { padding: 7px 16px; border-radius: 7px; font-size: 0.82rem; font-weight: 500; cursor: pointer; transition: all 0.2s; color: var(--muted); border: none; background: none; font-family: 'Sora', sans-serif; }
+  .tab.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 6px rgba(0,0,0,0.3); }
+
+  .empty { padding: 32px; text-align: center; color: var(--muted); font-size: 0.85rem; }
+
+  #notification {
+    position: fixed; top: 80px; right: 24px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 18px; font-size: 0.83rem; font-weight: 500;
+    box-shadow: var(--card-shadow); display: none; z-index: 9999;
+  }
+
+  @media (max-width: 768px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .grid2 { grid-template-columns: 1fr; }
+    .form-row { grid-template-columns: 1fr; }
+    main { padding: 16px; }
+    header { padding: 14px 16px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="notification"></div>
+
+<!-- MODAL CONTRASEÑA -->
+<div class="modal-overlay" id="authModal" style="display:none">
+  <div class="modal">
+    <h2>🔐 Acceso de Administrador</h2>
+    <p>Ingresa la contraseña para habilitar el registro y eliminación de datos.</p>
+    <div class="form-group">
+      <label>Contraseña</label>
+      <input type="password" id="authInput" placeholder="••••••••" onkeydown="if(event.key==='Enter')checkAuth()">
+    </div>
+    <div id="authError" style="color:var(--danger);font-size:0.78rem;margin-top:8px;display:none">❌ Contraseña incorrecta</div>
+    <div class="modal-actions">
+      <button class="btn btn-green" style="flex:1" onclick="checkAuth()">Ingresar</button>
+      <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">💰</div>
+    <div>
+      <h1>Control de Fondos</h1>
+      <span>Cuotas &amp; Donaciones</span>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="month-selector">
+      📅
+      <select id="filterMonth" onchange="renderAll()">
+        <option value="">Todos los meses</option>
+      </select>
+      <select id="filterYear" onchange="renderAll()">
+        <option value="">Todos los años</option>
+      </select>
+    </div>
+    <button class="auth-btn" id="authBtn" onclick="onAuthClick()">
+      <span id="authIcon">🔒</span>
+      <span id="authLabel">Administrador</span>
+    </button>
+  </div>
+</header>
+
+<main>
+  <div class="stats">
+    <div class="stat-card green">
+      <div class="stat-label">Total Ingresos</div>
+      <div class="stat-value green" id="statTotal">$0.00</div>
+      <div class="stat-sub" id="statTotalSub">Cuotas + Donaciones</div>
+    </div>
+    <div class="stat-card blue">
+      <div class="stat-label">Donaciones</div>
+      <div class="stat-value blue" id="statDonations">$0.00</div>
+      <div class="stat-sub" id="statDonSub">0 registros</div>
+    </div>
+    <div class="stat-card red">
+      <div class="stat-label">Egresos</div>
+      <div class="stat-value red" id="statExpenses">$0.00</div>
+      <div class="stat-sub" id="statExpSub">0 registros</div>
+    </div>
+    <div class="stat-card yellow">
+      <div class="stat-label">Saldo Actual</div>
+      <div class="stat-value yellow" id="statBalance">$0.00</div>
+      <div class="stat-sub">Ingresos - Egresos</div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('registro', this)">📋 Registrar Movimiento</button>
+    <button class="tab" onclick="switchTab('miembros', this)">👥 Miembros</button>
+    <button class="tab" onclick="switchTab('historial', this)">📊 Historial</button>
+  </div>
+
+  <!-- TAB REGISTRO -->
+  <div id="tab-registro">
+    <div class="grid2">
+      <div class="card" id="cardIngreso">
+        <div class="card-header"><div class="card-title">➕ Registrar Ingreso</div></div>
+        <div class="form-body">
+          <div class="form-group">
+            <label>Tipo de Ingreso</label>
+            <select id="inType" onchange="toggleInType()">
+              <option value="quota">Cuota Mensual</option>
+              <option value="donation">Donación</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Mes</label>
+              <select id="inMonth">
+                <option value="1">Enero</option><option value="2">Febrero</option><option value="3">Marzo</option><option value="4">Abril</option><option value="5">Mayo</option><option value="6">Junio</option><option value="7">Julio</option><option value="8">Agosto</option><option value="9">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Año</label>
+              <input type="number" id="inYear" value="2025" min="2020" max="2050">
+            </div>
+          </div>
+          <div class="form-group" id="memberSelectGroup">
+            <label>Miembro</label>
+            <select id="inMember"><option value="">-- Seleccionar miembro --</option></select>
+          </div>
+          <div class="form-group" id="donorNameGroup" style="display:none">
+            <label>Nombre del Donante</label>
+            <input type="text" id="inDonorName" placeholder="Nombre completo o Anónimo">
+          </div>
+          <div class="form-group">
+            <label>Monto ($)</label>
+            <input type="number" id="inAmount" placeholder="0.00" step="0.01" min="0">
+          </div>
+          <div class="form-group">
+            <label>Nota (opcional)</label>
+            <textarea id="inNote" placeholder="Observación..."></textarea>
+          </div>
+          <button class="btn btn-green" onclick="addIncome()">✓ Registrar Ingreso</button>
+        </div>
+        <div class="lock-cover" id="lockIngreso" onclick="onAuthClick()">
+          <div class="lc-icon">🔒</div>
+          <div class="lc-text">Solo administradores · Clic para ingresar</div>
+        </div>
+      </div>
+
+      <div class="card" id="cardEgreso">
+        <div class="card-header"><div class="card-title">➖ Registrar Egreso</div></div>
+        <div class="form-body">
+          <div class="form-group">
+            <label>Concepto del Gasto</label>
+            <input type="text" id="expConcept" placeholder="Ej: Material, Evento, Pago...">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Mes</label>
+              <select id="expMonth">
+                <option value="1">Enero</option><option value="2">Febrero</option><option value="3">Marzo</option><option value="4">Abril</option><option value="5">Mayo</option><option value="6">Junio</option><option value="7">Julio</option><option value="8">Agosto</option><option value="9">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Año</label>
+              <input type="number" id="expYear" value="2025" min="2020" max="2050">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Monto ($)</label>
+            <input type="number" id="expAmount" placeholder="0.00" step="0.01" min="0">
+          </div>
+          <div class="form-group">
+            <label>Nota (opcional)</label>
+            <textarea id="expNote" placeholder="Detalle del gasto..."></textarea>
+          </div>
+          <button class="btn btn-red" onclick="addExpense()">✗ Registrar Egreso</button>
+        </div>
+        <div class="lock-cover" id="lockEgreso" onclick="onAuthClick()">
+          <div class="lc-icon">🔒</div>
+          <div class="lc-text">Solo administradores · Clic para ingresar</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB MIEMBROS -->
+  <div id="tab-miembros" style="display:none">
+    <div class="grid2">
+      <div class="card" id="cardAddMember">
+        <div class="card-header"><div class="card-title">👤 Agregar Miembro</div></div>
+        <div class="form-body">
+          <div class="form-group">
+            <label>Nombre Completo</label>
+            <input type="text" id="memName" placeholder="Nombre del integrante">
+          </div>
+          <div class="form-group">
+            <label>Cuota Mensual ($)</label>
+            <input type="number" id="memQuota" placeholder="Ej: 10.00" step="0.01" min="0">
+          </div>
+          <div class="form-group">
+            <label>Nota (opcional)</label>
+            <input type="text" id="memNote" placeholder="Cargo, descripción...">
+          </div>
+          <button class="btn btn-blue" onclick="addMember()">+ Agregar Miembro</button>
+        </div>
+        <div class="lock-cover" id="lockMember" onclick="onAuthClick()">
+          <div class="lc-icon">🔒</div>
+          <div class="lc-text">Solo administradores · Clic para ingresar</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">📋 Lista de Miembros <span class="badge badge-blue" id="memberCount">0</span></div>
+        </div>
+        <div id="membersList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB HISTORIAL -->
+  <div id="tab-historial" style="display:none">
+    <div class="section-full">
+      <div class="card-header">
+        <div class="card-title">📊 Historial de Movimientos</div>
+        <button class="btn btn-ghost btn-sm" onclick="exportCSV()">⬇ Exportar CSV</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Fecha</th><th>Tipo</th><th>Persona / Concepto</th><th>Mes/Año</th><th>Monto</th><th>Nota</th><th></th></tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+        <div id="historyEmpty" class="empty" style="display:none">No hay movimientos registrados.</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const MONTHS = ['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const ADMIN_PASS = 'Hefzi-b\u00e1';
+
+function load(key, def) { try { return JSON.parse(localStorage.getItem(key)) || def; } catch { return def; } }
+function save(key, val) { localStorage.setItem(key, JSON.stringify(val)); }
+
+let members = load('members', []);
+let transactions = load('transactions', []);
+let isAdmin = false;
+
+// AUTH
+function onAuthClick() {
+  if (isAdmin) {
+    if (confirm('¿Cerrar sesión de administrador?')) { isAdmin = false; applyAuthState(); notify('Sesión cerrada', 'warn'); }
+  } else {
+    document.getElementById('authModal').style.display = 'flex';
+    document.getElementById('authInput').value = '';
+    document.getElementById('authError').style.display = 'none';
+    setTimeout(() => document.getElementById('authInput').focus(), 100);
+  }
+}
+
+function checkAuth() {
+  if (document.getElementById('authInput').value === ADMIN_PASS) {
+    isAdmin = true;
+    closeModal();
+    applyAuthState();
+    notify('✓ Sesión de administrador activa', 'green');
+  } else {
+    document.getElementById('authError').style.display = 'block';
+    document.getElementById('authInput').value = '';
+    document.getElementById('authInput').focus();
+  }
+}
+
+function closeModal() { document.getElementById('authModal').style.display = 'none'; }
+
+function applyAuthState() {
+  document.getElementById('authIcon').textContent = isAdmin ? '🔓' : '🔒';
+  document.getElementById('authLabel').textContent = isAdmin ? 'Cerrar sesión' : 'Administrador';
+  document.getElementById('authBtn').className = 'auth-btn' + (isAdmin ? ' is-admin' : '');
+  ['lockIngreso','lockEgreso','lockMember'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = isAdmin ? 'none' : 'flex';
+  });
+  renderHistory();
+  renderMembers();
+}
+
+// INIT
+window.onload = () => {
+  const now = new Date();
+  document.getElementById('inMonth').value = now.getMonth()+1;
+  document.getElementById('inYear').value = now.getFullYear();
+  document.getElementById('expMonth').value = now.getMonth()+1;
+  document.getElementById('expYear').value = now.getFullYear();
+  populateYearFilter();
+  applyAuthState();
+  renderAll();
+};
+
+function populateYearFilter() {
+  const ys = [...new Set(transactions.map(t => t.year))].sort((a,b) => b-a);
+  const sel = document.getElementById('filterYear');
+  sel.innerHTML = '<option value="">Todos los años</option>';
+  ys.forEach(y => { const o = document.createElement('option'); o.value = y; o.textContent = y; sel.appendChild(o); });
+  const ms = document.getElementById('filterMonth');
+  ms.innerHTML = '<option value="">Todos los meses</option>';
+  MONTHS.slice(1).forEach((m,i) => { const o = document.createElement('option'); o.value = i+1; o.textContent = m; ms.appendChild(o); });
+}
+
+function switchTab(name, btn) {
+  ['registro','miembros','historial'].forEach(t => document.getElementById('tab-'+t).style.display = 'none');
+  document.getElementById('tab-'+name).style.display = 'block';
+  document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderAll();
+}
+
+function toggleInType() {
+  const t = document.getElementById('inType').value;
+  document.getElementById('memberSelectGroup').style.display = t === 'quota' ? 'flex' : 'none';
+  document.getElementById('donorNameGroup').style.display = t === 'donation' ? 'flex' : 'none';
+}
+
+function addMember() {
+  if (!isAdmin) { notify('🔒 Requiere acceso de administrador', 'warn'); return; }
+  const name = document.getElementById('memName').value.trim();
+  const quota = parseFloat(document.getElementById('memQuota').value) || 0;
+  const note = document.getElementById('memNote').value.trim();
+  if (!name) { notify('⚠ Ingresa el nombre del miembro', 'warn'); return; }
+  members.push({ id: Date.now(), name, quota, note });
+  save('members', members);
+  document.getElementById('memName').value = '';
+  document.getElementById('memQuota').value = '';
+  document.getElementById('memNote').value = '';
+  notify('✓ Miembro agregado', 'green');
+  renderAll();
+}
+
+function deleteMember(id) {
+  if (!isAdmin) return;
+  if (!confirm('¿Eliminar este miembro?')) return;
+  members = members.filter(m => m.id !== id);
+  save('members', members);
+  renderAll();
+}
+
+function renderMembers() {
+  const list = document.getElementById('membersList');
+  document.getElementById('memberCount').textContent = members.length;
+  const sel = document.getElementById('inMember');
+  sel.innerHTML = '<option value="">-- Seleccionar miembro --</option>';
+  members.forEach(m => {
+    const o = document.createElement('option');
+    o.value = m.id; o.textContent = m.name + (m.quota ? ` ($${m.quota.toFixed(2)})` : '');
+    sel.appendChild(o);
+  });
+  if (!members.length) { list.innerHTML = '<div class="empty">No hay miembros registrados.</div>'; return; }
+  list.innerHTML = members.map(m => `
+    <div class="member-row">
+      <div class="member-info">
+        <div class="avatar">${m.name[0].toUpperCase()}</div>
+        <div>
+          <div class="member-name">${m.name}</div>
+          <div class="member-quota">${m.note ? m.note+' · ' : ''}Cuota: $${(m.quota||0).toFixed(2)}/mes</div>
+        </div>
+      </div>
+      ${isAdmin ? `<button class="btn btn-red btn-sm" onclick="deleteMember(${m.id})">✕</button>` : ''}
+    </div>`).join('');
+}
+
+function addIncome() {
+  if (!isAdmin) { notify('🔒 Requiere acceso de administrador', 'warn'); return; }
+  const type = document.getElementById('inType').value;
+  const month = parseInt(document.getElementById('inMonth').value);
+  const year = parseInt(document.getElementById('inYear').value);
+  const amount = parseFloat(document.getElementById('inAmount').value);
+  const note = document.getElementById('inNote').value.trim();
+  if (!amount || amount <= 0) { notify('⚠ Ingresa un monto válido', 'warn'); return; }
+  let person = '';
+  if (type === 'quota') {
+    const mid = document.getElementById('inMember').value;
+    if (!mid) { notify('⚠ Selecciona un miembro', 'warn'); return; }
+    const m = members.find(x => x.id == mid);
+    person = m ? m.name : 'Desconocido';
+  } else {
+    person = document.getElementById('inDonorName').value.trim() || 'Anónimo';
+  }
+  transactions.push({ id: Date.now(), date: new Date().toLocaleDateString('es-SV'), type, person, month, year, amount, note });
+  save('transactions', transactions);
+  document.getElementById('inAmount').value = '';
+  document.getElementById('inNote').value = '';
+  document.getElementById('inDonorName').value = '';
+  populateYearFilter();
+  notify('✓ Ingreso registrado', 'green');
+  renderAll();
+}
+
+function addExpense() {
+  if (!isAdmin) { notify('🔒 Requiere acceso de administrador', 'warn'); return; }
+  const concept = document.getElementById('expConcept').value.trim();
+  const month = parseInt(document.getElementById('expMonth').value);
+  const year = parseInt(document.getElementById('expYear').value);
+  const amount = parseFloat(document.getElementById('expAmount').value);
+  const note = document.getElementById('expNote').value.trim();
+  if (!concept) { notify('⚠ Ingresa el concepto del gasto', 'warn'); return; }
+  if (!amount || amount <= 0) { notify('⚠ Ingresa un monto válido', 'warn'); return; }
+  transactions.push({ id: Date.now(), date: new Date().toLocaleDateString('es-SV'), type: 'expense', person: concept, month, year, amount, note });
+  save('transactions', transactions);
+  document.getElementById('expConcept').value = '';
+  document.getElementById('expAmount').value = '';
+  document.getElementById('expNote').value = '';
+  populateYearFilter();
+  notify('✓ Egreso registrado', 'red');
+  renderAll();
+}
+
+function deleteTransaction(id) {
+  if (!isAdmin) return;
+  if (!confirm('¿Eliminar este movimiento?')) return;
+  transactions = transactions.filter(t => t.id !== id);
+  save('transactions', transactions);
+  populateYearFilter();
+  renderAll();
+}
+
+function getFiltered() {
+  const fm = parseInt(document.getElementById('filterMonth').value) || null;
+  const fy = parseInt(document.getElementById('filterYear').value) || null;
+  return transactions.filter(t => (!fm || t.month === fm) && (!fy || t.year === fy));
+}
+
+function renderAll() { renderMembers(); renderStats(); renderHistory(); }
+
+function renderStats() {
+  const filtered = getFiltered();
+  const quotas = filtered.filter(t => t.type === 'quota').reduce((s,t) => s+t.amount, 0);
+  const donations = filtered.filter(t => t.type === 'donation').reduce((s,t) => s+t.amount, 0);
+  const expenses = filtered.filter(t => t.type === 'expense').reduce((s,t) => s+t.amount, 0);
+  const income = quotas + donations;
+  const balance = income - expenses;
+  document.getElementById('statTotal').textContent = '$'+income.toFixed(2);
+  document.getElementById('statTotalSub').textContent = `Cuotas $${quotas.toFixed(2)} + Don. $${donations.toFixed(2)}`;
+  document.getElementById('statDonations').textContent = '$'+donations.toFixed(2);
+  document.getElementById('statDonSub').textContent = filtered.filter(t=>t.type==='donation').length+' registros';
+  document.getElementById('statExpenses').textContent = '$'+expenses.toFixed(2);
+  document.getElementById('statExpSub').textContent = filtered.filter(t=>t.type==='expense').length+' registros';
+  const balEl = document.getElementById('statBalance');
+  balEl.textContent = '$'+balance.toFixed(2);
+  balEl.style.color = balance >= 0 ? 'var(--accent)' : 'var(--danger)';
+}
+
+function renderHistory() {
+  const filtered = [...getFiltered()].sort((a,b) => b.id - a.id);
+  const tbody = document.getElementById('historyBody');
+  const empty = document.getElementById('historyEmpty');
+  if (!filtered.length) { tbody.innerHTML = ''; empty.style.display = 'block'; return; }
+  empty.style.display = 'none';
+  tbody.innerHTML = filtered.map(t => {
+    const pill = t.type==='quota' ? '<span class="pill pill-quota">Cuota</span>'
+      : t.type==='donation' ? '<span class="pill pill-donation">Donación</span>'
+      : '<span class="pill pill-expense">Egreso</span>';
+    const amt = t.type==='expense' ? `<span class="amount-neg">-$${t.amount.toFixed(2)}</span>`
+      : t.type==='donation' ? `<span class="amount-don">+$${t.amount.toFixed(2)}</span>`
+      : `<span class="amount-pos">+$${t.amount.toFixed(2)}</span>`;
+    const del = isAdmin ? `<button class="btn btn-red btn-sm" onclick="deleteTransaction(${t.id})">✕</button>` : '';
+    return `<tr><td>${t.date}</td><td>${pill}</td><td>${t.person}</td><td>${MONTHS[t.month]} ${t.year}</td><td>${amt}</td><td style="color:var(--muted);font-size:0.78rem">${t.note||'—'}</td><td>${del}</td></tr>`;
+  }).join('');
+}
+
+function exportCSV() {
+  const filtered = [...getFiltered()].sort((a,b) => b.id - a.id);
+  if (!filtered.length) { notify('No hay datos para exportar', 'warn'); return; }
+  const rows = [['Fecha','Tipo','Persona/Concepto','Mes','Año','Monto','Nota']];
+  filtered.forEach(t => rows.push([t.date, t.type==='quota'?'Cuota':t.type==='donation'?'Donación':'Egreso', t.person, MONTHS[t.month], t.year, (t.type==='expense'?-t.amount:t.amount).toFixed(2), t.note||'']));
+  const csv = rows.map(r => r.map(c => `"${c}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\uFEFF'+csv], {type:'text/csv;charset=utf-8;'}));
+  a.download = 'control-fondos.csv';
+  a.click();
+  notify('✓ CSV exportado', 'green');
+}
+
+function notify(msg, type='green') {
+  const el = document.getElementById('notification');
+  el.textContent = msg;
+  el.style.color = type==='green' ? 'var(--accent)' : type==='red' ? 'var(--danger)' : 'var(--warn)';
+  el.style.display = 'block';
+  setTimeout(() => el.style.display='none', 2500);
+}
+</script>
+</body>
+</html>
